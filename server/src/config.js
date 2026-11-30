@@ -6,7 +6,8 @@ const env = process.env;
 
 export const config = {
   port: Number(env.PORT || 4000),
-  mongoUri: env.MONGO_URI || 'mongodb://127.0.0.1:27017/saanjh',
+  // MONGODB_URI / STORAGE_URL are the names Vercel's MongoDB Atlas integration sets automatically.
+  mongoUri: env.MONGO_URI || env.MONGODB_URI || env.STORAGE_URL || 'mongodb://127.0.0.1:27017/saanjh',
   jwtSecret: env.JWT_SECRET || 'dev-only-secret-change-me',
   isProd: env.NODE_ENV === 'production',
   clientUrl: env.CLIENT_URL || 'http://localhost:3000',

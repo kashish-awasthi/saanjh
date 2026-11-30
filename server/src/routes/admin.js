@@ -1,5 +1,4 @@
 import { Router } from 'express';
-import path from 'node:path';
 import crypto from 'node:crypto';
 import multer from 'multer';
 import { z } from 'zod';
@@ -8,11 +7,11 @@ import { Category } from '../models/Category.js';
 import { Coupon } from '../models/Coupon.js';
 import { Order, ORDER_STATUSES } from '../models/Order.js';
 import { User } from '../models/User.js';
-import { Notification } from '../models/Misc.js';
+import { Notification, Image } from '../models/Misc.js';
 import { requireAdmin } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
 import { badRequest, notFound } from '../lib/errors.js';
-import { advanceOrder } from '../services/orders.js';
+import { advanceOrder, sweepExpiredOrders } from '../services/orders.js';
 import { config, paymentsLive, shippingLive } from '../config.js';
 
 const router = Router();
@@ -23,6 +22,7 @@ export const slugify = (s) =>
 
 // ---------- Dashboard analytics ----------
 router.get('/dashboard', async (req, res) => {
+  await sweepExpiredOrders();
   const days = Math.min(90, Math.max(7, Number(req.query.days) || 30));
   const since = new Date(Date.now() - days * 24 * 3600 * 1000);
   const counted = { status: { $nin: ['pending_payment', 'cancelled'] } };
@@ -161,18 +161,17 @@ router.get('/inventory', async (req, res) => {
   res.json({ rows, lowStockThreshold: config.lowStockThreshold });
 });
 
-// Image upload: jpg/png/webp up to 3 MB, stored in server/uploads and served at /uploads/...
+// Image upload: jpg/png/webp up to 3 MB. Stored in MongoDB (not on disk) so it works the same
+// on a VPS and on serverless hosting, where the disk is wiped. Served at /uploads/<id>.
 const upload = multer({
-  storage: multer.diskStorage({
-    destination: path.resolve('uploads'),
-    filename: (_req, file, cb) => cb(null, `${Date.now()}-${crypto.randomBytes(4).toString('hex')}${path.extname(file.originalname).toLowerCase()}`),
-  }),
+  storage: multer.memoryStorage(),
   limits: { fileSize: 3 * 1024 * 1024 },
   fileFilter: (_req, file, cb) => cb(null, ['image/jpeg', 'image/png', 'image/webp'].includes(file.mimetype)),
 });
-router.post('/uploads', upload.single('image'), (req, res) => {
+router.post('/uploads', upload.single('image'), async (req, res) => {
   if (!req.file) throw badRequest('Upload a JPG, PNG or WebP image under 3 MB');
-  res.status(201).json({ url: `/uploads/${req.file.filename}` });
+  const image = await Image.create({ data: req.file.buffer, contentType: req.file.mimetype, size: req.file.size });
+  res.status(201).json({ url: `/uploads/${image._id}` });
 });
 
 // ---------- Categories ----------
@@ -223,6 +222,7 @@ router.delete('/coupons/:id', async (req, res) => {
 
 // ---------- Orders ----------
 router.get('/orders', async (req, res) => {
+  await sweepExpiredOrders();
   const filter = {};
   if (ORDER_STATUSES.includes(req.query.status)) filter.status = req.query.status;
   if (req.query.q) filter.orderNumber = { $regex: `^${String(req.query.q).toUpperCase().replace(/[^A-Z0-9]/g, '')}` };

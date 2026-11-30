@@ -5,7 +5,7 @@ import { requireAuth } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
 import { badRequest, notFound } from '../lib/errors.js';
 import { addressSchema } from './auth.js';
-import { placeOrder, cancelOrder, markPaid, CUSTOMER_CANCELLABLE } from '../services/orders.js';
+import { placeOrder, cancelOrder, markPaid, sweepExpiredOrders, CUSTOMER_CANCELLABLE } from '../services/orders.js';
 import { verifyPaymentSignature, simulateTestPayment } from '../services/payments.js';
 import { trackShipment } from '../services/shipping.js';
 import { writeInvoice } from '../services/invoice.js';
@@ -38,6 +38,7 @@ router.post('/orders', validate(checkoutSchema), async (req, res) => {
     if (!saved) throw badRequest('Address not found');
     address = saved.toObject();
   }
+  await sweepExpiredOrders(); // frees stock held by abandoned checkouts before we check availability
   const order = await placeOrder(req.user, { address, paymentMethod, couponCode: couponCode || undefined });
   res.status(201).json({
     order,

@@ -193,3 +193,12 @@ export async function expireUnpaidOrders(now = new Date()) {
   }
   return count;
 }
+
+// Without an always-on server (serverless hosting) there is no 5-minute timer, so this is
+// also called on busy order routes. Throttled to at most once a minute per server instance.
+let lastSweep = 0;
+export async function sweepExpiredOrders() {
+  if (Date.now() - lastSweep < 60_000) return;
+  lastSweep = Date.now();
+  await expireUnpaidOrders().catch(() => undefined);
+}

@@ -36,3 +36,14 @@ const couponUseSchema = new mongoose.Schema(
 );
 couponUseSchema.index({ coupon: 1, user: 1 });
 export const CouponUse = mongoose.model('CouponUse', couponUseSchema);
+
+// Uploaded product photos, stored in the database so no disk storage is needed.
+const imageSchema = new mongoose.Schema(
+  {
+    data: { type: Buffer, required: true },
+    contentType: { type: String, required: true },
+    size: Number,
+  },
+  { timestamps: true },
+);
+export const Image = mongoose.model('Image', imageSchema);
