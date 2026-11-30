@@ -1,0 +1,10 @@
+node_modules/
+.env
+.env.*
+!.env.example
+server/uploads/*
+!server/uploads/.gitkeep
+web/.next/
+web/next-env.d.ts
+*.log
+.DS_Store
